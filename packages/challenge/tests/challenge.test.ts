@@ -7,6 +7,7 @@ import { getPublicKeyFromPrivateKey } from "../src/pkc-js-signer.js";
 import type { VerifyResponse } from "@bitsocial/spam-blocker-shared";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import ChallengeFileFactory from "./challenge-fixture.js";
+import createChallenge from "../src/index.js";
 import * as cborg from "cborg";
 import * as ed from "@noble/ed25519";
 import path from "node:path";
@@ -838,13 +839,13 @@ describe("pre-check pass", () => {
 
         it("publishes Tor policy and includes it in the community-signed evaluation", async () => {
             const settings = { options: { blockTor: "true" } } as unknown as CommunityChallengeSetting;
-            const challengeFile = ChallengeFileFactory({ challengeSettings: settings });
+            const challengeFile = createChallenge({ challengeSettings: settings });
             expect(challengeFile.challenge).toBe("https://spamblocker.bitsocial.net/api/v1/precheck?blockTor=true");
             const result = await challengeFile.getChallenge({
-                challengeSettings: settings,
                 challengeRequestMessage: request,
                 challengeIndex: 0,
-                community
+                community,
+                log: runtimeLog as unknown as Parameters<typeof challengeFile.getChallenge>[0]["log"]
             });
             if ("success" in result) throw new Error("Expected a lazy challenge");
             const { payload } = getLazyChallengeParts(result.challenge);
@@ -852,6 +853,20 @@ describe("pre-check pass", () => {
             expect(payload.signature.signedPropertyNames).toContain("evaluationOptions");
             const { signature, ...signedProps } = payload;
             expect(await ed.verify(signature.signature, cborg.encode(signedProps), signature.publicKey)).toBe(true);
+        });
+
+        it("rejects invalid factory settings when the validation hook receives no settings argument", () => {
+            const challengeSettings = { name: "@bitsocial/spam-blocker-challenge", options: { blockTor: "invalid" } };
+            const { validateChallengeSettings } = createChallenge({ challengeSettings });
+            if (!validateChallengeSettings) throw new Error("Expected a validation hook");
+            type ValidationArgs = Parameters<typeof validateChallengeSettings>[0];
+            expect(() =>
+                validateChallengeSettings({
+                    community: { settings: { challenges: [challengeSettings] } } as ValidationArgs["community"],
+                    challengeIndex: 0,
+                    log: runtimeLog as unknown as ValidationArgs["log"]
+                })
+            ).toThrow(/Invalid challenge options: Invalid option: expected one of/);
         });
 
         it.each(["blockTor", "blockVpn", "blockProxy", "blockDatacenter"])(

@@ -517,7 +517,7 @@ const getChallenge = async (
 // pkc-js runs this on community edit and creation (rejecting the write) and on start (logging the failure), so an
 // owner learns about a bad option when saving it instead of from every publication failing. It must stay sync and
 // offline: whether serverUrl is reachable is getChallenge's concern.
-const validateChallengeSettings = (challengeSettings: CommunityChallengeSetting): void => {
+const validateChallengeSettings = ({ challengeSettings }: { challengeSettings: CommunityChallengeSetting }): void => {
     parseOptions(challengeSettings);
 };
 
@@ -559,7 +559,7 @@ function ChallengeFileFactory(
         optionInputs,
         type,
         description,
-        validateChallengeSettings: () => validateChallengeSettings(challengeSettings),
+        validateChallengeSettings: () => validateChallengeSettings({ challengeSettings }),
         ...(challenge ? { challenge } : {})
     };
 }
