@@ -2,7 +2,8 @@ import type {
     ChallengeFileInput,
     ChallengeInput,
     ChallengeResultInput,
-    GetChallengeArgs
+    GetChallengeArgs,
+    CommunityChallengeSetting
 } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { signBufferEd25519 } from "./pkc-js-signer.js";
 import type { EvaluateResponse, EvaluationOptions, VerifyResponse } from "@bitsocial/spam-blocker-shared";
@@ -152,7 +153,7 @@ const getRuntimeCommunity = (args: GetChallengeArgs): RuntimeCommunity | undefin
     return undefined;
 };
 
-const parseOptions = (settings: GetChallengeArgs["challengeSettings"]): ParsedOptions => {
+const parseOptions = (settings: CommunityChallengeSetting): ParsedOptions => {
     const parsed = OptionsSchema.safeParse(settings?.options);
     if (!parsed.success) {
         const message = parsed.error.issues.map((issue) => issue.message).join("; ");
@@ -252,7 +253,7 @@ const getServerUnreachableError = ({
     challengeSettings
 }: {
     serverUrl: string;
-    challengeSettings: GetChallengeArgs["challengeSettings"];
+    challengeSettings: CommunityChallengeSetting;
 }) => {
     const hasAlternatives = challengeSettings.exclude?.some(
         (exclude) => Array.isArray(exclude.challenges) && exclude.challenges.length > 0
@@ -291,7 +292,7 @@ const getPostChallengeRejection = ({
 }: {
     verifyResponse: VerifyResponse;
     options: ParsedOptions;
-    challengeSettings: GetChallengeArgs["challengeSettings"];
+    challengeSettings: CommunityChallengeSetting;
 }) => {
     // An established account, or one that signed in during this challenge, is exempt from every restriction but
     // Tor; the server decides who qualifies. Servers up to the sign-in exemption report only establishedAccount.
@@ -352,7 +353,9 @@ const getPostChallengeRejection = ({
     return undefined;
 };
 
-const getChallenge = async (args: GetChallengeArgs): Promise<ChallengeInput | ChallengeResultInput> => {
+const getChallenge = async (
+    args: GetChallengeArgs & { challengeSettings: CommunityChallengeSetting }
+): Promise<ChallengeInput | ChallengeResultInput> => {
     const { challengeSettings, challengeRequestMessage } = args;
     const runtimeCommunity = getRuntimeCommunity(args);
     log("getChallenge called for community %s", runtimeCommunity?.address);
@@ -514,17 +517,19 @@ const getChallenge = async (args: GetChallengeArgs): Promise<ChallengeInput | Ch
 // pkc-js runs this on community edit and creation (rejecting the write) and on start (logging the failure), so an
 // owner learns about a bad option when saving it instead of from every publication failing. It must stay sync and
 // offline: whether serverUrl is reachable is getChallenge's concern.
-const validateChallengeSettings: NonNullable<ChallengeFileInput["validateChallengeSettings"]> = ({ challengeSettings }) => {
+const validateChallengeSettings = (challengeSettings: CommunityChallengeSetting): void => {
     parseOptions(challengeSettings);
 };
 
 // pkc-js publishes `challenge` as community.challenges[i].challenge; clients use it to find the pre-check route.
 // Must not throw: pkc-js calls the factory while building the public community record and on every challenge request.
-function ChallengeFileFactory(args: { challengeSettings: GetChallengeArgs["challengeSettings"] }): ChallengeFileInput {
-    const parsedOptions = OptionsSchema.safeParse(args?.challengeSettings?.options);
+function ChallengeFileFactory(
+    { challengeSettings }: { challengeSettings: CommunityChallengeSetting } = { challengeSettings: {} }
+): ChallengeFileInput {
+    const parsedOptions = OptionsSchema.safeParse(challengeSettings?.options);
     // Unknown dependency semantics remain private and require authoritative community evaluation.
     // Only an explicit owner declaration lets the server check known exemptions before upload.
-    const excludes = args?.challengeSettings?.exclude;
+    const excludes = challengeSettings?.exclude;
     const hasUncoveredChallengeDependentExemption =
         Array.isArray(excludes) &&
         excludes.some(
@@ -549,7 +554,14 @@ function ChallengeFileFactory(args: { challengeSettings: GetChallengeArgs["chall
         }
         challenge = marker.toString();
     }
-    return { getChallenge, optionInputs, type, description, validateChallengeSettings, ...(challenge ? { challenge } : {}) };
+    return {
+        getChallenge: (args) => getChallenge({ ...args, challengeSettings }),
+        optionInputs,
+        type,
+        description,
+        validateChallengeSettings: () => validateChallengeSettings(challengeSettings),
+        ...(challenge ? { challenge } : {})
+    };
 }
 
 export default ChallengeFileFactory;

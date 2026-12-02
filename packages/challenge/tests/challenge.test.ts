@@ -6,10 +6,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { getPublicKeyFromPrivateKey } from "../src/pkc-js-signer.js";
 import type { VerifyResponse } from "@bitsocial/spam-blocker-shared";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import ChallengeFileFactory from "../src/index.js";
+import ChallengeFileFactory from "./challenge-fixture.js";
 import * as cborg from "cborg";
 import * as ed from "@noble/ed25519";
 import path from "node:path";
+
+const runtimeLog = Object.assign(vi.fn(), { child: () => runtimeLog, error: vi.fn(), trace: vi.fn(), warn: vi.fn() });
 
 // The server reachability probe has its own tests; here the server is always up, so fetch sees only API calls.
 vi.mock("../src/server-reachability.js", () => ({ isServerReachable: async () => true }));
@@ -740,6 +742,8 @@ describe("Bitsocial SpamBlocker challenge package", () => {
         const { getCommunityChallengeFromCommunityChallengeSettings } = await import(pathToFileURL(pkcJsChallengesPath).href);
 
         const { communityChallenge: publicChallenge } = await getCommunityChallengeFromCommunityChallengeSettings({
+            challengeIndex: 0,
+            log: runtimeLog,
             communityChallengeSettings: {
                 path: challengePath,
                 options: {

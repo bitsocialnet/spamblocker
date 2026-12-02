@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import type { GetChallengeArgs } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
-import ChallengeFileFactory from "../src/index.js";
+import ChallengeFileFactory from "./challenge-fixture.js";
 import { resetServerReachabilityCache } from "../src/server-reachability.js";
 
 const fakeSigner = {
