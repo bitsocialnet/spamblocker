@@ -1,5 +1,9 @@
 # Changelog
 
+## <small>0.1.20 (2026-12-03)</small>
+
+* fix(challenge): support pkc-js 0.0.171 in SpamBlocker ([cc09d57](https://github.com/bitsocialnet/spamblocker/commit/cc09d57))
+
 ## <small>0.1.19 (2026-11-27)</small>
 
 * fix(challenge): use the SpamBlocker name and the renamed repository (#36) ([2795779](https://github.com/bitsocialnet/spamblocker/commit/2795779)), closes [#36](https://github.com/bitsocialnet/spamblocker/issues/36)

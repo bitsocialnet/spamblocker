@@ -1,6 +1,6 @@
 {
     "name": "@bitsocial/spam-blocker-challenge",
-    "version": "0.1.19",
+    "version": "0.1.20",
     "description": "Bitsocial SpamBlocker challenge implementation for PKC",
     "keywords": [
         "bitsocial",
