@@ -1,6 +1,6 @@
 import type { CommunityChallengeSetting } from "@pkcprotocol/pkc-js/dist/node/community/types.js";
 import { describe, expect, it } from "vitest";
-import ChallengeFileFactory from "../src/index.js";
+import ChallengeFileFactory from "./challenge-fixture.js";
 import { createOptionsSchema } from "../src/schema.js";
 
 const optionInputs = ChallengeFileFactory({} as CommunityChallengeSetting).optionInputs;
