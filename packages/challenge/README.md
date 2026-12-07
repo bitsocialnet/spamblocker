@@ -12,6 +12,8 @@ First install the challenge on the Bitsocial server:
 bitsocial challenge install @bitsocial/spam-blocker-challenge
 ```
 
+The challenge requires pkc-js 0.0.171 or later and Node.js 22.19.0 or later.
+
 Then set it on your community with one command:
 
 ```bash

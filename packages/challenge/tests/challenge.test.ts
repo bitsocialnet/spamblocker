@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { getPublicKeyFromPrivateKey } from "../src/pkc-js-signer.js";
 import type { VerifyResponse } from "@bitsocial/spam-blocker-shared";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import ChallengeFileFactory from "./challenge-fixture.js";
+import ChallengeFileFactory, { createTestLog } from "./challenge-fixture.js";
 import createChallenge from "../src/index.js";
 import * as cborg from "cborg";
 import * as ed from "@noble/ed25519";
@@ -642,6 +642,65 @@ describe("Bitsocial SpamBlocker challenge package", () => {
             });
             if ("success" in result) throw new Error("Expected a challenge response");
             expect(await result.verify("token")).toEqual({ success: true });
+        });
+    });
+
+    describe("logging through the log pkc-js passes", () => {
+        // What a default-level reader of pkc.getLogs sees: the lines logged with log() and log.error().
+        const defaultLevelLines = (log: ReturnType<typeof createTestLog>) => {
+            const mocked = log as unknown as { mock: { calls: unknown[][] }; error: { mock: { calls: unknown[][] } } };
+            return JSON.stringify([...mocked.mock.calls, ...mocked.error.mock.calls]);
+        };
+        const traceLines = (log: ReturnType<typeof createTestLog>) =>
+            JSON.stringify((log.trace as unknown as { mock: { calls: unknown[][] } }).mock.calls);
+
+        it("keeps the signed payload and the thresholds out of the default level", async () => {
+            vi.stubGlobal("fetch", vi.fn());
+            const log = createTestLog();
+            const settings = {
+                options: { autoAcceptThreshold: "0.123", autoRejectThreshold: "0.987" }
+            } as unknown as CommunityChallengeSetting;
+
+            const result = await ChallengeFileFactory({ challengeSettings: settings }).getChallenge({
+                challengeSettings: settings,
+                challengeRequestMessage: request,
+                challengeIndex: 0,
+                community,
+                log
+            });
+
+            if ("success" in result) throw new Error("Expected a lazy challenge response");
+            const { sessionId } = getLazyChallengeParts(result.challenge);
+            const lines = defaultLevelLines(log);
+            expect(lines).toContain(`/iframe/${sessionId}/lazy`);
+            expect(lines).not.toContain("payload=");
+            expect(lines).not.toContain("0.123");
+            expect(lines).not.toContain("0.987");
+            expect(traceLines(log)).toContain("0.123");
+            expect(traceLines(log)).toContain("0.987");
+        });
+
+        it("keeps an author's IP details out of the default level", async () => {
+            stubFetch(createResponse(createVerifyResponse({ ipRisk: 0.3141, ipAddressCountry: "BR", ipTypeEstimation: "residential" })));
+            const log = createTestLog();
+            const settings = { options: {} } as CommunityChallengeSetting;
+
+            const result = await ChallengeFileFactory({ challengeSettings: settings }).getChallenge({
+                challengeSettings: settings,
+                challengeRequestMessage: request,
+                challengeIndex: 0,
+                community,
+                log
+            });
+            if ("success" in result) throw new Error("Expected a challenge response");
+            expect(await result.verify("token")).toEqual({ success: true });
+
+            const lines = defaultLevelLines(log);
+            expect(lines).toContain("Verify response");
+            expect(lines).not.toContain("0.3141");
+            expect(lines).not.toContain("BR");
+            expect(lines).not.toContain("residential");
+            expect(traceLines(log)).toContain("0.3141");
         });
     });
 
