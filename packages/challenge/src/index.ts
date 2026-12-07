@@ -15,8 +15,9 @@ import { fromString as uint8ArrayFromString } from "uint8arrays/from-string";
 import { randomUUID } from "node:crypto";
 
 // Every line goes through the logger pkc-js passes to getChallenge, so it carries the community's tags and reaches
-// pkc.getLogs. That buffer is readable by every client of the node's RPC server: keep the signed lazy-challenge
-// payload, the score thresholds and an author's IP details out of the default level.
+// pkc.getLogs. That buffer is readable by every client of the node's RPC server, so the score thresholds and an
+// author's IP details are logged at trace, and the lazy challenge's signed payload is not logged. Trace is not
+// private: a line reaches the buffer whenever DEBUG enables it.
 type Logger = GetChallengeArgs["log"];
 const LEGACY_RUNTIME_COMMUNITY_KEY = String.fromCharCode(115, 117, 98, 112, 108, 101, 98, 98, 105, 116);
 
