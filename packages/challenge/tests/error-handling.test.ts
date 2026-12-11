@@ -21,7 +21,7 @@ const makeArgs = (overrides?: Partial<GetChallengeArgs>): GetChallengeArgs =>
         challengeRequestMessage: {
             publication: { signature: { publicKey: "abc123" } }
         },
-        community: { address: "test.eth", signer: fakeSigner },
+        community: { address: "test.bso", signer: fakeSigner },
         ...overrides
     }) as unknown as GetChallengeArgs;
 
