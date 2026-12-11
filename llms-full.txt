@@ -71,6 +71,8 @@ Install the challenge on the Bitsocial server that runs your community:
 bitsocial challenge install @bitsocial/spam-blocker-challenge
 ```
 
+The challenge requires pkc-js 0.0.171 or later and Node.js 22.19.0 or later.
+
 Enable it on a community:
 
 ```bash
@@ -132,12 +134,14 @@ Validation:
 - Thresholds and `maxIpRisk` must be between 0 and 1, and `autoAcceptThreshold` cannot exceed `autoRejectThreshold`.
 - Boolean options accept only `true` or `false`.
 - An empty or missing value falls back to the default.
-- On pkc-js 0.0.85 or later the community checks these rules when settings are saved: an invalid option, such as an unknown country code or a server URL that is not http or https, rejects the edit or the community creation. A community that already holds invalid options logs the error when it starts.
+- The community checks these rules when settings are saved: an invalid option, such as an unknown country code or a server URL that is not http or https, rejects the edit or the community creation. A community that already holds invalid options logs the error when it starts.
 - While options are invalid, the challenge throws on every publication it evaluates, so the publication is not accepted. Comment edits, comment moderation and community edits skip the evaluation and still pass.
 
 The country, IP risk, VPN, proxy, Tor, and datacenter rules are applied to the result of `/challenge/verify`, after the user has passed. `blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter` are also sent in the community-signed evaluation so the service can enforce each connection policy before verification. IP classification is an estimate and can be wrong. Connection-policy rejections name the category actually reported by the service; a datacenter classification is not presented as a detected VPN. Messages list only declared whitelist/verified `.bso` exemptions and unconditional moderator-role exemptions. These policies are not cooldowns: waiting alone does not remove a connection restriction. One exception is decided by the service: an account that passed a CAPTCHA or OAuth on at least 3 separate days from unrestricted connections is exempt from `blockVpn`, `blockProxy` and `blockDatacenter` (never `blockTor`), and `/challenge/verify` reports it as `connectionExemption: "established_account"`. The hosted service also lets a new account post through a VPN, proxy or datacenter connection after it signs in: instead of rejecting the post, its challenge page asks for a sign-in, explains that posting through the connection is restricted due to abuse and how to post without signing in, and a ban in the community then follows the sign-in account. `/challenge/verify` reports that case as `connectionExemption: "sign_in"`. For either exemption it also sets `establishedAccount: true`, which is all challenge versions up to 0.1.14 read (`false` when such a connection does not qualify; rejections explain the passed-days exemption only then, since older services omit the field). Connection rejections give abuse as the reason ("Posting through a VPN has been blocked in this community due to abuse."). Only history from unrestricted connections counts, a network counts only while no other account has passed a challenge from it (one network establishes at most one account), and none counts in a community that banned an account on a network in that history, so the exemption gives nobody a connection or an extra author identity they could not already post with. iCloud Private Relay counts as a VPN; `/challenge/verify` reports `privateRelay: true` for it, and rejections name Private Relay and tell Safari users how to show their IP address to the site. A relay address blocked as a proxy or datacenter network is named with that category. Older challenge versions ignore both fields and keep rejecting those connections. A policy-enabled challenge requires complete classification evidence from `/challenge/verify`; missing or incomplete evidence fails closed without claiming a connection category. Deploy a compatible service before upgrading policy-enabled challenges. Older services that omit this evidence cannot approve those connections; communities without connection restrictions retain compatibility.
 
 **What is public.** pkc-js strips `options` from the public community record. It publishes only `type`, `description`, `challenge`, and `exclude`. Because `challenge` is the [pre-check marker](#pre-check-pass), the server URL, connection policies (`blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter`, each set to `true` when enabled), and any explicit `precheckExemptions` policy are public. Thresholds, country restrictions, and the IP-risk limit stay private to the community operator.
+
+**What is logged.** The challenge logs through the logger pkc-js passes to it, so its lines carry the community's tags and are returned by `pkc.getLogs`, which every client of the node's RPC server can call. At the default level it logs the server URL, session ids, verification outcomes and the rejection text the author receives. The rejection text names the country, IP risk or connection type that caused a rejection. Otherwise the thresholds, an author's IP risk, country and connection type, the full challenge request and the challenge settings are logged at trace level only. Trace lines are still returned by `pkc.getLogs` whenever the node's `DEBUG` setting enables them, for example `DEBUG=*`, so run a node with trace enabled only when you trust its RPC clients with those details. The `#payload=` fragment of the challenge URL is never logged.
 
 ## How it works
 
@@ -590,7 +594,7 @@ This is a defense local to the hosted service. It is not a protocol-wide identit
 
 ## Development
 
-Requires Node.js 22 or later and Corepack-managed Yarn.
+Requires Node.js 22.19.0 or later and Corepack-managed Yarn.
 
 ```bash
 corepack enable
@@ -770,7 +774,7 @@ Agents may use compiled context to navigate quickly, but must verify against sou
 
 ## Stack
 
-- Runtime: Node.js v22+ / TypeScript / ESM
+- Runtime: Node.js v22.19+ / TypeScript / ESM
 - Workspace: Yarn 4 workspaces (`challenge`, `shared`)
 - Public packages: challenge integration / shared Zod schemas
 - Tooling: vitest / esbuild / Prettier / commitlint / husky
@@ -787,7 +791,7 @@ packages/
 
 ### Environment & Build
 
-- Node.js v22+ required for all packages.
+- Node.js v22.19+ required for all packages.
 - Prefer Corepack-managed Yarn for install and verification commands.
 - Select affected verification using `docs/agent-playbooks/verification.md`; run full build/type-check/tests for runtime integration changes and releases.
 - The challenge package runs in Node.js only, never in the browser.
@@ -881,6 +885,8 @@ First install the challenge on the Bitsocial server:
 ```bash
 bitsocial challenge install @bitsocial/spam-blocker-challenge
 ```
+
+The challenge requires pkc-js 0.0.171 or later and Node.js 22.19.0 or later.
 
 Then set it on your community with one command:
 
@@ -1065,6 +1071,14 @@ Source: https://github.com/bitsocialnet/spamblocker/blob/master/packages/challen
 
 ```markdown
 # Changelog
+
+## <small>0.1.20 (2026-12-03)</small>
+
+* fix(challenge): support pkc-js 0.0.171 in SpamBlocker ([cc09d57](https://github.com/bitsocialnet/spamblocker/commit/cc09d57))
+
+## <small>0.1.19 (2026-11-27)</small>
+
+* fix(challenge): use the SpamBlocker name and the renamed repository (#36) ([2795779](https://github.com/bitsocialnet/spamblocker/commit/2795779)), closes [#36](https://github.com/bitsocialnet/spamblocker/issues/36)
 
 ## <small>0.1.18 (2026-11-26)</small>
 

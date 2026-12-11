@@ -13,9 +13,12 @@ import { isServerReachable } from "./server-reachability.js";
 import * as cborg from "cborg";
 import { fromString as uint8ArrayFromString } from "uint8arrays/from-string";
 import { randomUUID } from "node:crypto";
-import Logger from "@pkcprotocol/pkc-logger";
 
-const log = Logger("bitsocial:community:challenge:spam-blocker");
+// Every line goes through the logger pkc-js passes to getChallenge, so it carries the community's tags and reaches
+// pkc.getLogs. That buffer is readable by every client of the node's RPC server, so the score thresholds and an
+// author's IP details are logged at trace, and the lazy challenge's signed payload is not logged. Trace is not
+// private: a line reaches the buffer whenever DEBUG enables it.
+type Logger = GetChallengeArgs["log"];
 const LEGACY_RUNTIME_COMMUNITY_KEY = String.fromCharCode(115, 117, 98, 112, 108, 101, 98, 98, 105, 116);
 
 const DEFAULT_SERVER_URL = "https://spamblocker.bitsocial.net/api/v1";
@@ -185,7 +188,17 @@ class ServerUnreachableError extends Error {}
 // A proxy answers 502-504, and Cloudflare 520-530 (530 when its tunnel is down), when the server behind it is gone.
 const isGatewayErrorStatus = ({ status }: { status: number }) => (status >= 502 && status <= 504) || (status >= 520 && status <= 530);
 
-const postCbor = async ({ url, body, signal }: { url: string; body: unknown; signal?: AbortSignal }): Promise<unknown> => {
+const postCbor = async ({
+    url,
+    body,
+    signal,
+    log
+}: {
+    url: string;
+    body: unknown;
+    signal?: AbortSignal;
+    log: Logger;
+}): Promise<unknown> => {
     const encoded = cborg.encode(body);
     log.trace(`POST ${url} request body (CBOR, %d bytes)`, encoded.length);
     let response: Response;
@@ -356,7 +369,7 @@ const getPostChallengeRejection = ({
 const getChallenge = async (
     args: GetChallengeArgs & { challengeSettings: CommunityChallengeSetting }
 ): Promise<ChallengeInput | ChallengeResultInput> => {
-    const { challengeSettings, challengeRequestMessage } = args;
+    const { challengeSettings, challengeRequestMessage, log } = args;
     const runtimeCommunity = getRuntimeCommunity(args);
     log("getChallenge called for community %s", runtimeCommunity?.address);
     log.trace("getChallenge arg keys: %o", Reflect.ownKeys(args));
@@ -374,9 +387,9 @@ const getChallenge = async (
     }
 
     const options = parseOptions(challengeSettings);
-    log(
-        "Parsed options: serverUrl=%s, autoAcceptThreshold=%s, autoRejectThreshold=%s",
-        options.serverUrl,
+    log("Parsed options: serverUrl=%s", options.serverUrl);
+    log.trace(
+        "Parsed thresholds: autoAcceptThreshold=%s, autoRejectThreshold=%s",
         options.autoAcceptThreshold,
         options.autoRejectThreshold
     );
@@ -429,7 +442,8 @@ const getChallenge = async (
                 await postCbor({
                     url: `${options.serverUrl}/challenge/verify`,
                     body: { ...verifyPropsToSign, signature: verifySignature },
-                    signal
+                    signal,
+                    log
                 }),
                 "verify"
             );
@@ -442,10 +456,9 @@ const getChallenge = async (
             }
             return { success: false, error: message };
         }
-        log(
-            "Verify response: success=%s, error=%s, ipRisk=%s, ipAddressCountry=%s, ipTypeEstimation=%s",
-            verifyResponse.success,
-            verifyResponse.error,
+        log("Verify response: success=%s, error=%s", verifyResponse.success, verifyResponse.error);
+        log.trace(
+            "Verify response IP details: ipRisk=%s, ipAddressCountry=%s, ipTypeEstimation=%s",
             verifyResponse.ipRisk,
             verifyResponse.ipAddressCountry,
             verifyResponse.ipTypeEstimation
@@ -472,7 +485,8 @@ const getChallenge = async (
 
     const createLazyChallenge = ({ sessionId, payload }: { sessionId: string; payload: unknown }): ChallengeInput => {
         const challengeUrl = createLazyChallengeUrl({ serverUrl: options.serverUrl, sessionId, payload });
-        log("Returning lazy challenge to user: sessionId=%s, challengeUrl=%s", sessionId, challengeUrl);
+        // The fragment is the signed evaluate payload, which holds the whole challenge request.
+        log("Returning lazy challenge to user: sessionId=%s, challengeUrl=%s", sessionId, challengeUrl.split("#")[0]);
         return { challenge: challengeUrl, verify: () => verifySession({ sessionId }), type };
     };
 
@@ -486,7 +500,8 @@ const getChallenge = async (
                 await postCbor({
                     url: `${options.serverUrl}/evaluate`,
                     body: evaluateRequest.payload,
-                    signal
+                    signal,
+                    log
                 }),
                 "evaluate"
             );
@@ -506,7 +521,7 @@ const getChallenge = async (
     }
 
     // The lazy iframe loads in the author's browser, so a server that is down would show a page that never loads.
-    if (!(await isServerReachable({ serverUrl: options.serverUrl }))) {
+    if (!(await isServerReachable({ serverUrl: options.serverUrl, log }))) {
         log.error("Bitsocial SpamBlocker at %s is unreachable; failing the challenge instead of returning its iframe", options.serverUrl);
         return { success: false, error: getServerUnreachableError({ serverUrl: options.serverUrl, challengeSettings }) };
     }

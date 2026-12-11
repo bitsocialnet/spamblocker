@@ -63,7 +63,7 @@ Agents may use compiled context to navigate quickly, but must verify against sou
 
 ## Stack
 
-- Runtime: Node.js v22+ / TypeScript / ESM
+- Runtime: Node.js v22.19+ / TypeScript / ESM
 - Workspace: Yarn 4 workspaces (`challenge`, `shared`)
 - Public packages: challenge integration / shared Zod schemas
 - Tooling: vitest / esbuild / Prettier / commitlint / husky
@@ -80,7 +80,7 @@ packages/
 
 ### Environment & Build
 
-- Node.js v22+ required for all packages.
+- Node.js v22.19+ required for all packages.
 - Prefer Corepack-managed Yarn for install and verification commands.
 - Select affected verification using `docs/agent-playbooks/verification.md`; run full build/type-check/tests for runtime integration changes and releases.
 - The challenge package runs in Node.js only, never in the browser.
