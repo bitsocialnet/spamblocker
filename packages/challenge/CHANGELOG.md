@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 (2026-12-11)
+
+* test(challenge): use a .bso community in the error fixture ([d96a1c1](https://github.com/bitsocialnet/spamblocker/commit/d96a1c1))
+
 ## 0.2.0 (2026-12-11)
 
 * docs(challenge): say that trace lines reach pkc.getLogs when DEBUG enables them ([a5f77b1](https://github.com/bitsocialnet/spamblocker/commit/a5f77b1))
