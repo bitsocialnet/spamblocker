@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-11)
+
+* docs(challenge): say that trace lines reach pkc.getLogs when DEBUG enables them ([a5f77b1](https://github.com/bitsocialnet/spamblocker/commit/a5f77b1))
+* feat(challenge)!: log through the pkc-js logger and require pkc-js 0.0.171 ([8630c35](https://github.com/bitsocialnet/spamblocker/commit/8630c35)), closes [#38](https://github.com/bitsocialnet/spamblocker/issues/38)
+
+### BREAKING CHANGE
+
+* requires pkc-js 0.0.171 or later and Node.js 22.19.0 or
+later. On older pkc-js no logger is passed and getChallenge throws.
+
 ## <small>0.1.20 (2026-12-03)</small>
 
 * fix(challenge): support pkc-js 0.0.171 in SpamBlocker ([cc09d57](https://github.com/bitsocialnet/spamblocker/commit/cc09d57))
