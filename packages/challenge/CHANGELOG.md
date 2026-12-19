@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0 (2026-12-19)
+
+* test(deps): exercise pkc-js 0.0.194 (#43) ([550e9a1](https://github.com/bitsocialnet/spamblocker/commit/550e9a1)), closes [#43](https://github.com/bitsocialnet/spamblocker/issues/43)
+
 ## 0.3.0 (2026-12-11)
 
 * test(challenge): use a .bso community in the error fixture ([d96a1c1](https://github.com/bitsocialnet/spamblocker/commit/d96a1c1))
