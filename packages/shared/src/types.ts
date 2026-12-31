@@ -149,7 +149,7 @@ export const VerifyResponseSchema = z.object({
      */
     connectionExemption: z.enum(["established_account", "sign_in", "pass"]).optional(),
     /**
-     * True when `connectionExemption` is set, false when a VPN, proxy or datacenter connection is detected
+     * True when `connectionExemption` is `established_account` or `sign_in`, false when a VPN, proxy or datacenter connection is detected
      * without one. Kept for challenge clients up to 0.1.14, which read only this field; servers that predate
      * the exemption omit it.
      */

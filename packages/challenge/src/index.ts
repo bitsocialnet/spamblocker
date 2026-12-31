@@ -322,11 +322,12 @@ const getPostChallengeRejection = ({
 }) => {
     // A pass stands for its holder instead of the connection. The server read it without the author's browser, so it
     // usually knows no connection, risk or country to report.
-    if (verifyResponse.connectionExemption === "pass") return undefined;
+    const hasPass = verifyResponse.connectionExemption === "pass";
+    if (hasPass && options.acceptedPasses.length > 0) return undefined;
 
     // An established account, or one that signed in during this challenge, is exempt from every restriction but
     // Tor; the server decides who qualifies. Servers up to the sign-in exemption report only establishedAccount.
-    const exempt = verifyResponse.connectionExemption !== undefined || verifyResponse.establishedAccount === true;
+    const exempt = (verifyResponse.connectionExemption !== undefined && !hasPass) || verifyResponse.establishedAccount === true;
     const policy = connectionPolicies.find(
         ([type, option]) => verifyResponse.connectionTypes?.includes(type) && options[option] && !(exempt && type !== "tor")
     );

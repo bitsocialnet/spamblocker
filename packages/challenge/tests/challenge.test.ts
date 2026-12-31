@@ -902,6 +902,14 @@ describe("accepted passes", () => {
         expect(await getChallengeWith()).toEqual({ success: false, error: "the pass you used is banned here" });
     });
 
+    it("keeps a community's own rules when it accepts no pass, whatever the server answers", async () => {
+        const connection = { connectionTypes: ["vpn"], ipClassificationComplete: true, connectionExemption: "pass" };
+        stubFetch(createResponse({ success: true, ...connection }));
+        const result = await getChallengeWith({ options: { blockVpn: "true" } });
+        if ("success" in result) throw new Error("Expected a lazy challenge response");
+        expect(await result.verify("")).toMatchObject({ success: false, error: expect.stringContaining("VPN") });
+    });
+
     it("shows the challenge page when the wallet holds no pass, with the options it needs", async () => {
         const fetchMock = stubFetch(createEvaluateResponse({ status: "pending" }));
         const result = await getChallengeWith();
