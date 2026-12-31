@@ -894,6 +894,16 @@ describe("accepted passes", () => {
         expect(body).not.toHaveProperty("precheckSessionId");
     });
 
+    it("publishes the contracts, so a pass counts before a file is uploaded", () => {
+        const { challenge } = ChallengeFileFactory({
+            challengeSettings: { options: { acceptedPasses, blockTor: "true" } } as CommunityChallengeSetting
+        });
+        expect([...new URL(challenge!).searchParams]).toEqual([
+            ["blockTor", "true"],
+            ["acceptedPasses", contracts.join(",")]
+        ]);
+    });
+
     it("returns the reason when the pass is banned", async () => {
         stubFetch(
             createEvaluateResponse({ status: "failed" }),

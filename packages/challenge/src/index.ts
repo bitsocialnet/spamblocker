@@ -587,6 +587,9 @@ function ChallengeFileFactory(
         if (parsedOptions.data.precheckExemptions) {
             marker.searchParams.set("precheckExemptions", JSON.stringify(parsedOptions.data.precheckExemptions));
         }
+        if (parsedOptions.data.acceptedPasses.length > 0) {
+            marker.searchParams.set("acceptedPasses", parsedOptions.data.acceptedPasses.join(","));
+        }
         challenge = marker.toString();
     }
     return {
