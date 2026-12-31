@@ -428,7 +428,7 @@ Response:
 }
 ```
 
-`POST /precheck/exemption` takes the same request, creates no session, and returns `{ exempt: boolean }`: whether the community's published exemptions, or a [pass it accepts](#accepted-passes), let the author post without its check. A client asks it first when the marker carries `precheckExemptions` or `acceptedPasses`, and skips the pre-check when the answer is `true`. It returns 503 when an exemption could not be checked.
+`POST /precheck/exemption` takes the same request, creates no session, and returns `{ exempt: boolean }`: whether the community's published exemptions, or a [pass it accepts](#accepted-passes), let the author post without its check. A client asks it first when the marker carries `precheckExemptions` or `acceptedPasses`, and skips the pre-check when the answer is `true`. Through a restricted connection, a pass counts here only on a community the operator of the service has approved, because elsewhere it does not authorize the upload. It returns 503 when an exemption could not be checked.
 
 The pre-check is not a security boundary. Redemption re-scores the real signed publication, and the community still applies its verify-time rules. Pre-check sessions never count as publishing history. The endpoint is rate-limited per client IP. Repeating a request for an existing session by the same author returns its current state, and any other reuse of the id returns 409.
 
