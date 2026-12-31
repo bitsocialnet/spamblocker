@@ -61,10 +61,11 @@ Then add or edit the `challenges` array in your community settings to include th
 | `blockProxy`          | `false`                                    | Restrict proxy IPs; a sign-in unlocks them (estimation only)                               |
 | `blockTor`            | `false`                                    | Reject publications from Tor exit nodes (estimation only)                                  |
 | `blockDatacenter`     | `false`                                    | Restrict datacenter IPs; a sign-in unlocks them (estimation only)                          |
+| `acceptedPasses`      | _(empty)_                                  | Comma-separated pass contracts on Ethereum whose holders post without a challenge page     |
 
 ## How It Works
 
-1. When a user publishes a post, reply, or vote to a community, the challenge signs the publication locally and returns a lazy iframe URL. `getChallenge()` does not call `/evaluate`.
+1. When a user publishes a post, reply, or vote to a community, the challenge signs the publication locally and returns a lazy iframe URL. `getChallenge()` calls `/evaluate` only to redeem a pre-check (step 7) or to look for an accepted pass (step 8).
 2. The Bitsocial client asks the user before opening the spam blocker iframe.
 3. After the user opens the iframe, the iframe sends the signed payload to `/evaluate`. This is the first spam blocker server evaluation request for the publication.
 4. The server returns a **risk score** between 0 and 1:
@@ -74,6 +75,7 @@ Then add or edit the `challenges` array in your community settings to include th
 5. After challenge verification, the server's `/challenge/verify` endpoint confirms whether the user passed. The community-signed VPN, proxy, Tor, and datacenter policies are already enforced before verification; the challenge also applies configured IP policies to successful verification responses. A connection policy requires `connectionTypes` and `ipClassificationComplete: true`; unavailable classification fails closed. The VPN, proxy and datacenter policies do not apply when the response carries a `connectionExemption`: `"established_account"` for an account with passed challenges on at least 3 separate days from unrestricted connections, or `"sign_in"` for an author who signed in on the hosted challenge page, after which a ban in the community also applies to that sign-in. Services set `establishedAccount: true` for either exemption, which is what challenge versions up to 0.1.14 read; this version accepts both fields. Tor policy always applies. Rejections give abuse as the reason ("Posting through a VPN has been blocked in this community due to abuse.") and mention the exemption only when the response carries `establishedAccount: false`, which older services omit. A `privateRelay: true` response names iCloud Private Relay in the rejection. Upgrade the service before deploying a policy-enabled challenge.
 6. Community-level actions (`commentEdit`, `commentModeration`, and `communityEdit`) are accepted without calling `/evaluate`.
 7. The challenge publishes `<serverUrl>/precheck` with enabled `blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter` query parameters as its public `challenge` so clients can run the spam blocker before uploading a file. A client that completed that pre-check sends its `precheck-<uuid>` session id as this challenge's answer in `challengeRequest.challengeAnswers`; `getChallenge()` then redeems it with `/evaluate` server-to-server and answers without a second iframe when the session is already decided. If redemption is still pending or fails, the usual lazy iframe is returned. See the repository README's pre-check pass section for the client flow.
+8. With `acceptedPasses` set, `getChallenge()` first asks `/evaluate` about a publication whose author has a wallet. The holder of a valid pass is accepted without an iframe on any connection, Tor included; a pass whose holder is banned in the community is rejected; everyone else gets the usual lazy iframe. The service must support the option.
 
 ## License
 

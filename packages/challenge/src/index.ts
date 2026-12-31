@@ -97,6 +97,14 @@ const optionInputs = [
         description:
             "Restrict publications from datacenter IPs; the hosted server lets them post after a sign-in (estimation only, not 100% accurate)",
         placeholder: "true"
+    },
+    {
+        option: "acceptedPasses",
+        label: "Accepted Passes",
+        default: "",
+        description:
+            "Comma-separated Ethereum contract addresses of passes whose holders post without a CAPTCHA or sign-in, also through Tor; a ban follows the pass",
+        placeholder: "0x4BA3284235410C21cb61132f60d3c1d617355eeF"
     }
 ] as const satisfies NonNullable<ChallengeFileInput["optionInputs"]>;
 
@@ -126,6 +134,11 @@ const isCommunityLevelActionRequest = (challengeRequestMessage: GetChallengeArgs
 // of holding up the community's challenge.
 const PRECHECK_REDEMPTION_TIMEOUT_MS = 10_000;
 const PRECHECK_SESSION_ID_REGEX = /^precheck-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const hasAuthorWallet = ({ challengeRequestMessage }: Pick<GetChallengeArgs, "challengeRequestMessage">) => {
+    const author = (challengeRequestMessage.comment ?? challengeRequestMessage.vote)?.author;
+    return Object.keys(author?.wallets ?? {}).length > 0;
+};
 
 // A client that completed this board's pre-check sends the pre-check session id as this challenge's answer.
 // pkc-js 0.0.152 and later pass that answer as `challengeAnswer` and key `challengeAnswers` by challenge index;
@@ -307,6 +320,10 @@ const getPostChallengeRejection = ({
     options: ParsedOptions;
     challengeSettings: CommunityChallengeSetting;
 }) => {
+    // A pass stands for its holder instead of the connection. The server read it without the author's browser, so it
+    // usually knows no connection, risk or country to report.
+    if (verifyResponse.connectionExemption === "pass") return undefined;
+
     // An established account, or one that signed in during this challenge, is exempt from every restriction but
     // Tor; the server decides who qualifies. Servers up to the sign-in exemption report only establishedAccount.
     const exempt = verifyResponse.connectionExemption !== undefined || verifyResponse.establishedAccount === true;
@@ -405,7 +422,8 @@ const getChallenge = async (
     const evaluationOptions: EvaluationOptions = {
         autoAcceptThreshold: options.autoAcceptThreshold,
         autoRejectThreshold: options.autoRejectThreshold,
-        ...Object.fromEntries(connectionPolicies.filter(([, option]) => options[option]).map(([, option]) => [option, true]))
+        ...Object.fromEntries(connectionPolicies.filter(([, option]) => options[option]).map(([, option]) => [option, true])),
+        ...(options.acceptedPasses.length > 0 ? { acceptedPasses: options.acceptedPasses } : {})
     };
 
     // Signed /evaluate payload; the lazy iframe posts the same payload when the user opens it.
@@ -491,7 +509,8 @@ const getChallenge = async (
     };
 
     const precheckSessionId = getPrecheckPass(args);
-    if (precheckSessionId) {
+    // An author whose wallet can hold an accepted pass posts without the challenge page if the server finds one.
+    if (precheckSessionId || (options.acceptedPasses.length > 0 && hasAuthorWallet({ challengeRequestMessage }))) {
         const evaluateRequest = await createEvaluateRequest({ precheckSessionId });
         const signal = AbortSignal.timeout(PRECHECK_REDEMPTION_TIMEOUT_MS);
         try {
@@ -505,7 +524,7 @@ const getChallenge = async (
                 }),
                 "evaluate"
             );
-            log("Pre-check pass redemption: sessionId=%s, status=%s", evaluateRequest.sessionId, evaluateResponse.status);
+            log("Evaluation without the challenge page: sessionId=%s, status=%s", evaluateRequest.sessionId, evaluateResponse.status);
             if (evaluateResponse.status === "completed" || evaluateResponse.status === "failed") {
                 // Awaited here so a verify request the deadline aborts reaches the fallback below.
                 return await verifySession({ sessionId: evaluateRequest.sessionId, signal });
@@ -513,10 +532,10 @@ const getChallenge = async (
             if (evaluateResponse.status === "pending") {
                 return createLazyChallenge(evaluateRequest);
             }
-            log.error("Pre-check pass redemption returned no status; falling back to the lazy challenge");
+            log.error("Evaluation without the challenge page returned no status; falling back to the lazy challenge");
         } catch (error) {
             const message = error instanceof Error ? error.message : "Unknown error";
-            log.error("Failed to redeem pre-check pass, falling back to the lazy challenge: %s", message);
+            log.error("Failed to evaluate without the challenge page, falling back to the lazy challenge: %s", message);
         }
     }
 

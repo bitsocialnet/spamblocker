@@ -93,7 +93,13 @@ export const EvaluationOptionsSchema = z
         blockTor: z.boolean().optional(),
         blockVpn: z.boolean().optional(),
         blockProxy: z.boolean().optional(),
-        blockDatacenter: z.boolean().optional()
+        blockDatacenter: z.boolean().optional(),
+        /** Pass contracts on Ethereum whose holders post without a CAPTCHA or sign-in, on any connection. */
+        acceptedPasses: z
+            .array(z.string().regex(/^0x[0-9a-fA-F]{40}$/, "acceptedPasses must be Ethereum contract addresses"))
+            .min(1)
+            .max(10)
+            .optional()
     })
     .strict()
     .superRefine((value, ctx) => {
@@ -136,10 +142,12 @@ export const VerifyResponseSchema = z.object({
     /**
      * Why VPN, proxy and datacenter restrictions do not apply to this publication: the author passed on enough
      * separate days from unrestricted connections (`established_account`), or signed in during this challenge with
-     * an account no ban in the community is linked to (`sign_in`). Tor restrictions still apply. Absent when the
-     * restrictions apply; servers that predate it omit it.
+     * an account no ban in the community is linked to (`sign_in`). Tor restrictions still apply. `pass`: the author
+     * holds a pass of the community's `acceptedPasses`, which lifts every restriction on the connection, Tor
+     * included; sent only to communities that set that option. Absent when the restrictions apply; servers that
+     * predate it omit it.
      */
-    connectionExemption: z.enum(["established_account", "sign_in"]).optional(),
+    connectionExemption: z.enum(["established_account", "sign_in", "pass"]).optional(),
     /**
      * True when `connectionExemption` is set, false when a VPN, proxy or datacenter connection is detected
      * without one. Kept for challenge clients up to 0.1.14, which read only this field; servers that predate
