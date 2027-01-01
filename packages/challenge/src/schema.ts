@@ -12,6 +12,7 @@ export type ParsedOptions = {
     blockProxy: boolean;
     blockTor: boolean;
     blockDatacenter: boolean;
+    acceptedPasses: string[];
 };
 
 type OptionName = keyof ParsedOptions;
@@ -20,6 +21,9 @@ type OptionInput = {
     option: OptionName;
     default: string;
 };
+
+/** The most the server's evaluationOptions.acceptedPasses takes. */
+const MAX_ACCEPTED_PASSES = 10;
 
 const normalizeServerUrl = (url: string) => url.replace(/\/+$/, "");
 
@@ -114,6 +118,32 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
         })
     );
 
+    const acceptedPassesSchema = z.preprocess(
+        (value) => resolveOptionString(value, "acceptedPasses"),
+        z.string().transform((value, ctx) => {
+            const contracts = new Map<string, string>();
+            for (const entry of value.split(",").map((part) => part.trim())) {
+                if (!entry) continue;
+                if (!/^0x[0-9a-fA-F]{40}$/.test(entry)) {
+                    ctx.addIssue({
+                        code: z.ZodIssueCode.custom,
+                        message: `Invalid Ethereum contract address '${entry}' in acceptedPasses`
+                    });
+                    return z.NEVER;
+                }
+                if (!contracts.has(entry.toLowerCase())) contracts.set(entry.toLowerCase(), entry);
+            }
+            if (contracts.size > MAX_ACCEPTED_PASSES) {
+                ctx.addIssue({
+                    code: z.ZodIssueCode.custom,
+                    message: `acceptedPasses can list at most ${MAX_ACCEPTED_PASSES} contracts`
+                });
+                return z.NEVER;
+            }
+            return [...contracts.values()];
+        })
+    );
+
     const schema: z.ZodType<ParsedOptions> = z.preprocess(
         (value) => (value && typeof value === "object" ? value : {}),
         z
@@ -146,7 +176,8 @@ export const createOptionsSchema = (optionInputs: ReadonlyArray<OptionInput>) =>
                 blockVpn: booleanOptionSchema("blockVpn"),
                 blockProxy: booleanOptionSchema("blockProxy"),
                 blockTor: booleanOptionSchema("blockTor"),
-                blockDatacenter: booleanOptionSchema("blockDatacenter")
+                blockDatacenter: booleanOptionSchema("blockDatacenter"),
+                acceptedPasses: acceptedPassesSchema
             })
             .superRefine((data, ctx) => {
                 if (data.autoAcceptThreshold > data.autoRejectThreshold) {

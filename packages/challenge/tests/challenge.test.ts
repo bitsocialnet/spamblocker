@@ -566,6 +566,26 @@ describe("Bitsocial SpamBlocker challenge package", () => {
             expect(tor.error).toContain("Posting through Tor has been blocked in this community due to abuse.");
         });
 
+        it("accepts a pass on every connection, also one the server knows nothing about", async () => {
+            const options = {
+                blockVpn: "true",
+                blockProxy: "true",
+                blockDatacenter: "true",
+                blockTor: "true",
+                maxIpRisk: "0.5",
+                acceptedPasses: "0x4BA3284235410C21cb61132f60d3c1d617355eeF"
+            };
+            const connections: Partial<VerifyResponse>[] = [
+                { connectionTypes: ["tor"], ipClassificationComplete: true, ipRisk: 0.9 },
+                { connectionTypes: ["vpn", "datacenter"], ipClassificationComplete: true },
+                { connectionTypes: undefined, ipClassificationComplete: undefined }
+            ];
+            for (const connection of connections) {
+                expect(await verifyWith({ response: { ...connection, connectionExemption: "pass" }, options })).toEqual({ success: true });
+                expect((await verifyWith({ response: connection, options })).success).toBe(false);
+            }
+        });
+
         it("accepts an established account through a VPN, proxy or datacenter network but not Tor", async () => {
             const options = { blockVpn: "true", blockProxy: "true", blockDatacenter: "true", blockTor: "true" };
             expect(
@@ -826,6 +846,97 @@ describe("Bitsocial SpamBlocker challenge package", () => {
         expect(serialized).not.toContain("autoRejectThreshold");
         expect(serialized).not.toContain("countryBlacklist");
         expect(publicChallenge).not.toHaveProperty("options");
+    });
+});
+
+describe("accepted passes", () => {
+    const acceptedPasses = "0x4BA3284235410C21cb61132f60d3c1d617355eeF, 0x87e63A5115cC95c8cd9b94819140c58F5469FF35";
+    const contracts = ["0x4BA3284235410C21cb61132f60d3c1d617355eeF", "0x87e63A5115cC95c8cd9b94819140c58F5469FF35"];
+    const requestWithWallet = {
+        comment: { author: { wallets: { eth: { address: "0x1111111111111111111111111111111111111111" } } } }
+    } as unknown as DecryptedChallengeRequestMessageTypeWithCommunityAuthor;
+
+    const getChallengeWith = ({
+        challengeRequestMessage = requestWithWallet,
+        options = { acceptedPasses }
+    }: {
+        challengeRequestMessage?: DecryptedChallengeRequestMessageTypeWithCommunityAuthor;
+        options?: Record<string, string>;
+    } = {}) =>
+        ChallengeFileFactory({ challengeSettings: { options } as CommunityChallengeSetting }).getChallenge({
+            challengeSettings: { options } as CommunityChallengeSetting,
+            challengeRequestMessage,
+            challengeIndex: 0,
+            community
+        });
+    const createEvaluateResponse = ({ status }: { status: "pending" | "completed" | "failed" }) =>
+        createResponse({
+            riskScore: 0.5,
+            sessionId: "server-echo",
+            challengeUrl: "https://spamblocker.bitsocial.net/api/v1/iframe/server-echo",
+            status
+        });
+    const decodeBody = (fetchMock: ReturnType<typeof vi.fn>) =>
+        cborg.decode(fetchMock.mock.calls[0]?.[1]?.body as Buffer) as Record<string, any>;
+
+    it("lets a pass holder post without opening the challenge page", async () => {
+        const fetchMock = stubFetch(
+            createEvaluateResponse({ status: "completed" }),
+            createResponse({ success: true, connectionExemption: "pass" })
+        );
+        expect(await getChallengeWith({ options: { acceptedPasses, blockTor: "true" } })).toEqual({ success: true });
+        expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+            "https://spamblocker.bitsocial.net/api/v1/evaluate",
+            "https://spamblocker.bitsocial.net/api/v1/challenge/verify"
+        ]);
+        const body = decodeBody(fetchMock);
+        expect(body.evaluationOptions.acceptedPasses).toEqual(contracts);
+        expect(body).not.toHaveProperty("precheckSessionId");
+    });
+
+    it("publishes the contracts, so a pass counts before a file is uploaded", () => {
+        const { challenge } = ChallengeFileFactory({
+            challengeSettings: { options: { acceptedPasses, blockTor: "true" } } as CommunityChallengeSetting
+        });
+        expect([...new URL(challenge!).searchParams]).toEqual([
+            ["blockTor", "true"],
+            ["acceptedPasses", contracts.join(",")]
+        ]);
+    });
+
+    it("returns the reason when the pass is banned", async () => {
+        stubFetch(
+            createEvaluateResponse({ status: "failed" }),
+            createResponse({ success: false, error: "the pass you used is banned here" })
+        );
+        expect(await getChallengeWith()).toEqual({ success: false, error: "the pass you used is banned here" });
+    });
+
+    it("keeps a community's own rules when it accepts no pass, whatever the server answers", async () => {
+        const connection = { connectionTypes: ["vpn"], ipClassificationComplete: true, connectionExemption: "pass" };
+        stubFetch(createResponse({ success: true, ...connection }));
+        const result = await getChallengeWith({ options: { blockVpn: "true" } });
+        if ("success" in result) throw new Error("Expected a lazy challenge response");
+        expect(await result.verify("")).toMatchObject({ success: false, error: expect.stringContaining("VPN") });
+    });
+
+    it("shows the challenge page when the wallet holds no pass, with the options it needs", async () => {
+        const fetchMock = stubFetch(createEvaluateResponse({ status: "pending" }));
+        const result = await getChallengeWith();
+        if ("success" in result) throw new Error("Expected a lazy challenge response");
+        expect(getLazyChallengeParts(result.challenge).payload).toEqual(decodeBody(fetchMock));
+    });
+
+    it("asks the server first only for an author with a wallet, in a community that accepts a pass", async () => {
+        for (const args of [
+            { challengeRequestMessage: { comment: { author: {} } } as unknown as DecryptedChallengeRequestMessageTypeWithCommunityAuthor },
+            { options: {} }
+        ]) {
+            const fetchMock = stubFetch(createResponse({}));
+            const result = await getChallengeWith(args);
+            if ("success" in result) throw new Error("Expected a lazy challenge response");
+            expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith("/evaluate"))).toEqual([]);
+        }
     });
 });
 

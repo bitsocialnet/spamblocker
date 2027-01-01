@@ -118,6 +118,25 @@ describe("challenge options validation", () => {
     });
 });
 
+describe("acceptedPasses", () => {
+    const contract = "0x4BA3284235410C21cb61132f60d3c1d617355eeF";
+
+    it("accepts no pass by default", () => {
+        expect(optionsSchema.parse({}).acceptedPasses).toEqual([]);
+        expect(optionsSchema.parse({ acceptedPasses: " " }).acceptedPasses).toEqual([]);
+    });
+
+    it("parses contract addresses and drops repeated ones", () => {
+        expect(optionsSchema.parse({ acceptedPasses: `${contract}, ${contract.toLowerCase()},` }).acceptedPasses).toEqual([contract]);
+    });
+
+    it("rejects anything that is not an Ethereum address", () => {
+        expect(() => optionsSchema.parse({ acceptedPasses: `${contract},5chan-pass` })).toThrow(
+            "Invalid Ethereum contract address '5chan-pass' in acceptedPasses"
+        );
+    });
+});
+
 describe("validateChallengeSettings", () => {
     const validate = ({ options }: { options?: Record<string, string> }) => {
         const challengeSettings = { name: "spam-blocker", ...(options ? { options } : {}) } as CommunityChallengeSetting;

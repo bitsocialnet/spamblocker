@@ -100,6 +100,7 @@ The equivalent community settings, with pkc-js `exclude` rules to skip the check
 | `precheckExemptions`  | empty                                      | Public JSON declaration of supported challenge dependencies (see below)     |
 | `blockTor`            | `false`                                    | Reject publications from Tor exit nodes                                     |
 | `blockDatacenter`     | `false`                                    | Restrict datacenter IPs; a sign-in unlocks them                             |
+| `acceptedPasses`      | _(empty)_                                  | Comma-separated pass contracts on Ethereum (see below)                      |
 
 Validation:
 
@@ -109,15 +110,17 @@ Validation:
 - The community checks these rules when settings are saved: an invalid option, such as an unknown country code or a server URL that is not http or https, rejects the edit or the community creation. A community that already holds invalid options logs the error when it starts.
 - While options are invalid, the challenge throws on every publication it evaluates, so the publication is not accepted. Comment edits, comment moderation and community edits skip the evaluation and still pass.
 
-The country, IP risk, VPN, proxy, Tor, and datacenter rules are applied to the result of `/challenge/verify`, after the user has passed. `blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter` are also sent in the community-signed evaluation so the service can enforce each connection policy before verification. IP classification is an estimate and can be wrong. Connection-policy rejections name the category actually reported by the service; a datacenter classification is not presented as a detected VPN. Messages list only declared whitelist/verified `.bso` exemptions and unconditional moderator-role exemptions. These policies are not cooldowns: waiting alone does not remove a connection restriction. One exception is decided by the service: an account that passed a CAPTCHA or OAuth on at least 3 separate days from unrestricted connections is exempt from `blockVpn`, `blockProxy` and `blockDatacenter` (never `blockTor`), and `/challenge/verify` reports it as `connectionExemption: "established_account"`. The hosted service also lets a new account post through a VPN, proxy or datacenter connection after it signs in: instead of rejecting the post, its challenge page asks for a sign-in, explains that posting through the connection is restricted due to abuse and how to post without signing in, and a ban in the community then follows the sign-in account. `/challenge/verify` reports that case as `connectionExemption: "sign_in"`. For either exemption it also sets `establishedAccount: true`, which is all challenge versions up to 0.1.14 read (`false` when such a connection does not qualify; rejections explain the passed-days exemption only then, since older services omit the field). Connection rejections give abuse as the reason ("Posting through a VPN has been blocked in this community due to abuse."). Only history from unrestricted connections counts, a network counts only while no other account has passed a challenge from it (one network establishes at most one account), and none counts in a community that banned an account on a network in that history, so the exemption gives nobody a connection or an extra author identity they could not already post with. iCloud Private Relay counts as a VPN; `/challenge/verify` reports `privateRelay: true` for it, and rejections name Private Relay and tell Safari users how to show their IP address to the site. A relay address blocked as a proxy or datacenter network is named with that category. Older challenge versions ignore both fields and keep rejecting those connections. A policy-enabled challenge requires complete classification evidence from `/challenge/verify`; missing or incomplete evidence fails closed without claiming a connection category. Deploy a compatible service before upgrading policy-enabled challenges. Older services that omit this evidence cannot approve those connections; communities without connection restrictions retain compatibility.
+The country, IP risk, VPN, proxy, Tor, and datacenter rules are applied to the result of `/challenge/verify`, after the user has passed. `blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter` are also sent in the community-signed evaluation so the service can enforce each connection policy before verification. IP classification is an estimate and can be wrong. Connection-policy rejections name the category actually reported by the service; a datacenter classification is not presented as a detected VPN. Messages list only declared whitelist/verified `.bso` exemptions and unconditional moderator-role exemptions. These policies are not cooldowns: waiting alone does not remove a connection restriction. One exception is decided by the service: an account that passed a CAPTCHA or OAuth on at least 3 separate days from unrestricted connections is exempt from `blockVpn`, `blockProxy` and `blockDatacenter` (never `blockTor`), and `/challenge/verify` reports it as `connectionExemption: "established_account"`. The hosted service also lets a new account post through a VPN, proxy or datacenter connection after it signs in: instead of rejecting the post, its challenge page asks for a sign-in, explains that posting through the connection is restricted due to abuse and how to post without signing in, and a ban in the community then follows the sign-in account. `/challenge/verify` reports that case as `connectionExemption: "sign_in"`. For either exemption it also sets `establishedAccount: true`, which is all challenge versions up to 0.1.14 read (`false` when such a connection does not qualify; rejections explain the passed-days exemption only then, since older services omit the field). Connection rejections give abuse as the reason ("Posting through a VPN has been blocked in this community due to abuse."). Only history from unrestricted connections counts, a network counts only while no other account has passed a challenge from it (one network establishes at most one account), and none counts in a community that banned an account on a network in that history, so the exemption gives nobody a connection or an extra author identity they could not already post with. iCloud Private Relay counts as a VPN; `/challenge/verify` reports `privateRelay: true` for it, and rejections name Private Relay and tell Safari users how to show their IP address to the site. A relay address blocked as a proxy or datacenter network is named with that category. Older challenge versions ignore both fields and keep rejecting those connections. A policy-enabled challenge requires complete classification evidence from `/challenge/verify`; missing or incomplete evidence fails closed without claiming a connection category, except for the holder of an [accepted pass](#accepted-passes). Deploy a compatible service before upgrading policy-enabled challenges. Older services that omit this evidence cannot approve those connections; communities without connection restrictions retain compatibility.
 
-**What is public.** pkc-js strips `options` from the public community record. It publishes only `type`, `description`, `challenge`, and `exclude`. Because `challenge` is the [pre-check marker](#pre-check-pass), the server URL, connection policies (`blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter`, each set to `true` when enabled), and any explicit `precheckExemptions` policy are public. Thresholds, country restrictions, and the IP-risk limit stay private to the community operator.
+<a id="accepted-passes"></a>**Accepted passes.** A community can let the holders of a paid pass, such as a [MintPass](https://github.com/bitsocialnet/mintpass) contract, post without a challenge page. Set `acceptedPasses` to the pass contracts on Ethereum, for example the 5chan Pass `0x4BA3284235410C21cb61132f60d3c1d617355eeF` or Seedit Gold `0x87e63A5115cC95c8cd9b94819140c58F5469FF35`. When an author's client attaches a wallet, the challenge asks the service first; a wallet that proves it belongs to the author and holds a valid pass is accepted on any connection, Tor included, and the community's connection, IP risk and country rules are skipped because the service answers without knowing the author's connection. An author without one gets the usual challenge page. The pass is then its holder's identity: a ban of one account in the community rejects every account using that pass there until it ends, and all of them have one vote per comment. Across all communities the service serves, they share one posting speed, and where readers can tell accounts apart a pass works for one account at a time; in communities that give each author a new alias per thread, for one account in each thread. A high risk score still rejects. A pass counts the same way before a [file upload](#attached-files), whose author then needs no pre-check. `/challenge/verify` reports `connectionExemption: "pass"`. A service that predates the option rejects every evaluation that carries it, so deploy a compatible service before setting it, and clear the option before going back to an older service. Clients that do not know the marker's `acceptedPasses` parameter skip the pre-check and let the community check the post after the upload, so release compatible clients first too.
+
+**What is public.** pkc-js strips `options` from the public community record. It publishes only `type`, `description`, `challenge`, and `exclude`. Because `challenge` is the [pre-check marker](#pre-check-pass), the server URL, connection policies (`blockTor`, `blockVpn`, `blockProxy`, and `blockDatacenter`, each set to `true` when enabled), any explicit `precheckExemptions` policy, and the accepted passes are public. Country restrictions and the IP-risk limit stay private to the community operator. Thresholds are not in the record, but the evaluation payload each author's client receives contains them.
 
 **What is logged.** The challenge logs through the logger pkc-js passes to it, so its lines carry the community's tags and are returned by `pkc.getLogs`, which every client of the node's RPC server can call. At the default level it logs the server URL, session ids, verification outcomes and the rejection text the author receives. The rejection text names the country, IP risk or connection type that caused a rejection. Otherwise the thresholds, an author's IP risk, country and connection type, the full challenge request and the challenge settings are logged at trace level only. Trace lines are still returned by `pkc.getLogs` whenever the node's `DEBUG` setting enables them, for example `DEBUG=*`, so run a node with trace enabled only when you trust its RPC clients with those details. The `#payload=` fragment of the challenge URL is never logged.
 
 ## How it works
 
-1. An author publishes a post, reply, or vote. The community's `getChallenge()` signs an evaluation payload with the community signer and returns a `url/iframe` challenge pointing at `<serverUrl>/iframe/<sessionId>/lazy#payload=...`. The payload does not reach the service yet; the community only checks that the service is [reachable](#when-the-service-is-down).
+1. An author publishes a post, reply, or vote. The community's `getChallenge()` signs an evaluation payload with the community signer and returns a `url/iframe` challenge pointing at `<serverUrl>/iframe/<sessionId>/lazy#payload=...`. The payload does not reach the service yet; the community only checks that the service is [reachable](#when-the-service-is-down). When the community [accepts passes](#accepted-passes) and the author has a wallet, or when the author sends a [pre-check pass](#pre-check-pass), the community asks `/evaluate` itself first and returns the iframe only when that does not decide the publication.
 2. The Bitsocial client asks the author before opening the iframe.
 3. Once opened, the iframe posts the signed payload to `/evaluate`. The payload sits in the URL fragment, so it is not sent with the initial iframe request.
 4. The service returns a risk score between 0 and 1:
@@ -173,9 +176,9 @@ A client can run a community's spam blocker check before it uploads an attached 
 
 ### Public marker
 
-The challenge package publishes `community.challenges[i].challenge = "<serverUrl>/precheck"`, for example `https://spamblocker.bitsocial.net/api/v1/precheck`. Enabled connection policies are included as query parameters, for example `<serverUrl>/precheck?blockTor=true&blockVpn=true&blockProxy=true&blockDatacenter=true`. The marker is omitted if options are invalid or a challenge-result dependency (`exclude[].challenges`) is not covered by the explicit policy below. Covered dependencies can be checked before attachment upload. Unknown or private dependencies still defer to the authoritative community checks.
+The challenge package publishes `community.challenges[i].challenge = "<serverUrl>/precheck"`, for example `https://spamblocker.bitsocial.net/api/v1/precheck`. Enabled connection policies are included as query parameters, for example `<serverUrl>/precheck?blockTor=true&blockVpn=true&blockProxy=true&blockDatacenter=true`. [Accepted passes](#accepted-passes) follow as `acceptedPasses=<contract>,<contract>`. The marker is omitted if options are invalid or a challenge-result dependency (`exclude[].challenges`) is not covered by the explicit policy below. Covered dependencies can be checked before attachment upload. Unknown or private dependencies still defer to the authoritative community checks.
 
-A challenge is pass-capable when its `type` is `"url/iframe"` and `challenge` is an `https` (or localhost `http`) URL whose pathname ends with `/precheck`. Clients accept the `blockTor`, `blockVpn`, `blockProxy`, `blockDatacenter`, and `precheckExemptions` parameters and remove them when deriving the API base URL. The server reads the community's published policy independently.
+A challenge is pass-capable when its `type` is `"url/iframe"` and `challenge` is an `https` (or localhost `http`) URL whose pathname ends with `/precheck`. Clients accept the `blockTor`, `blockVpn`, `blockProxy`, `blockDatacenter`, `precheckExemptions`, and `acceptedPasses` parameters and remove them when deriving the API base URL. The server reads the community's published policy independently.
 
 ### Obtaining a pass
 
@@ -202,7 +205,7 @@ A pass is single use and is accepted only for the author signer and community th
 
 ### Tor-blocking communities
 
-Redeeming a pass adds no check of the current connection. The pass carries the connection its pre-check confirmed in the author's browser under the same rules, so a redemption that decides the post returns `completed` or `failed` without an iframe. The lazy iframe opens only as the table above describes: for a post that still needs verification, or after an error or timeout. The spam blocker only sees the network of the browser that opens its pages, and the author chooses that network for the pre-check as for any later page, so a second check could not stop a post through Tor. A community check without a pass still opens a brief lazy iframe so the server can check the current connection.
+Redeeming a pass adds no check of the current connection. The pass carries the connection its pre-check confirmed in the author's browser under the same rules, so a redemption that decides the post returns `completed` or `failed` without an iframe. The lazy iframe opens only as the table above describes: for a post that still needs verification, or after an error or timeout. The spam blocker only sees the network of the browser that opens its pages, and the author chooses that network for the pre-check as for any later page, so a second check could not stop a post through Tor. A community check without a pre-check pass or an accepted pass still opens a brief lazy iframe so the server can check the current connection.
 
 Community-side exemptions remain authoritative. Operators can set `options.precheckExemptions` to a JSON string declaring exactly the known challenge dependencies they use:
 
@@ -231,11 +234,11 @@ The final community still verifies eligibility. An early exemption is not a reus
 Forge Images asks the hosted service before it accepts an attached file. The author's client sends an author-signed `POST /upload/authorize` naming the community, the pre-check session id and the file's SHA-256, size and type, and gets a single-use token bound to that file for five minutes. Forge checks the token with the service when the upload arrives.
 
 - From an unrestricted connection, a completed pre-check by that author for that community authorizes the file.
-- Through a VPN, proxy or datacenter connection, the pre-check authorizes it only when it passed with a sign-in that no ban in the community is linked to, or when the author is an established account there. That is the same exemption `/challenge/verify` reports as `connectionExemption`.
-- Through Tor, only a verified exemption authorizes it: a moderator role, the community's whitelist, or a verified `.bso` name, on a community the operator has approved.
+- Through a VPN, proxy or datacenter connection, the pre-check authorizes it only when it passed with a sign-in that no ban in the community is linked to, or when the author is an established account there. Those are the exemptions `/challenge/verify` reports as `connectionExemption` `"sign_in"` and `"established_account"`.
+- Through Tor, only a verified exemption authorizes it: a moderator role, the community's whitelist, a verified `.bso` name, or a pass the community accepts, on a community the operator of the service has approved.
 - An upload sent to Forge Images without a token is allowed only from a connection confirmed as none of the four restricted types.
 
-A pre-check authorizes at most 25 files, and a signer at most 30 per hour.
+A pre-check authorizes at most 25 files, and a signer at most 30 per hour. All accounts that use one pass share that hourly limit.
 
 ## API contract
 
@@ -246,6 +249,7 @@ All routes are relative to `serverUrl`, for example `https://spamblocker.bitsoci
 | `POST /evaluate`                   | Lazy iframe, community  | Score a publication and create its session          |
 | `POST /challenge/verify`           | Community               | Read the session outcome and IP intelligence        |
 | `POST /precheck`                   | Pre-check iframe        | Score a draft comment before upload                 |
+| `POST /precheck/exemption`         | Author's client         | Whether an exemption or a pass replaces that check  |
 | `GET /challenge/status/:sessionId` | Challenge pages, client | Poll a session's state                              |
 | `GET /iframe/:sessionId/lazy`      | Author's browser        | Consent-gated bootstrap page that calls `/evaluate` |
 | `GET /iframe/:sessionId/precheck`  | Author's browser        | Bootstrap page that calls `/precheck`               |
@@ -295,6 +299,7 @@ Request:
         blockVpn?: boolean;
         blockProxy?: boolean;
         blockDatacenter?: boolean;
+        acceptedPasses?: string[]; // 1 to 10 Ethereum pass contracts
     };
     timestamp: number; // Unix seconds
     signature: {
@@ -316,7 +321,7 @@ Response:
 }
 ```
 
-The challenge package calls this endpoint directly only to redeem a [pre-check pass](#pre-check-pass). Otherwise the lazy iframe posts the payload after the author opens it. An unusable pass is ignored and never fails the request.
+The challenge package calls this endpoint directly only to redeem a [pre-check pass](#pre-check-pass) or to look for an [accepted pass](#accepted-passes). Otherwise the lazy iframe posts the payload after the author opens it. An unusable pass is ignored and never fails the request.
 
 ### POST /challenge/verify
 
@@ -347,8 +352,8 @@ Response:
     connectionTypes?: ("tor" | "proxy" | "vpn" | "datacenter")[]; // Every positively detected category
     ipClassificationComplete?: boolean; // Confirmed user origin and all four classification flags known
     privateRelay?: boolean; // The origin is an iCloud Private Relay egress address (also reported as "vpn")
-    connectionExemption?: "established_account" | "sign_in"; // Set when the author is exempt from VPN, proxy and datacenter policies for this publication
-    establishedAccount?: boolean; // Set when a VPN, proxy or datacenter connection is detected; true when connectionExemption is set (read by challenge versions up to 0.1.14)
+    connectionExemption?: "established_account" | "sign_in" | "pass"; // Set when the author is exempt from VPN, proxy and datacenter policies for this publication; "pass" also from Tor, IP risk and country rules
+    establishedAccount?: boolean; // Set when a VPN, proxy or datacenter connection is detected; true when connectionExemption is "established_account" or "sign_in" (read by challenge versions up to 0.1.14)
 }
 ```
 
@@ -366,7 +371,8 @@ Request:
     communityAddress: string; // Domain or IPNS address
     publication: {
         // The comment about to be published, without link, linkWidth, or linkHeight
-        author: { address: string; displayName?: string; previousCommentCid?: string };
+        // name: a claimed .bso name; wallets: only when the marker lists acceptedPasses
+        author: { address: string; name?: string; displayName?: string; previousCommentCid?: string; wallets?: object };
         content?: string;
         title?: string;
         parentCid?: string;
@@ -394,6 +400,8 @@ Response:
 }
 ```
 
+`POST /precheck/exemption` takes the same request, creates no session, and returns `{ exempt: boolean }`: whether the community's published exemptions, or a [pass it accepts](#accepted-passes), let the author post without its check. A client asks it first when the marker carries `precheckExemptions` or `acceptedPasses`, and skips the pre-check when the answer is `true`. Through a restricted connection, a pass counts here only on a community the operator of the service has approved, because elsewhere it does not authorize the upload. It returns 503 when an exemption could not be checked.
+
 The pre-check is not a security boundary. Redemption re-scores the real signed publication, and the community still applies its verify-time rules. Pre-check sessions never count as publishing history. The endpoint is rate-limited per client IP. Repeating a request for an existing session by the same author returns its current state, and any other reuse of the id returns 409.
 
 ### POST /upload/authorize
@@ -408,7 +416,9 @@ Request:
     authorAddress: string; // Address derived from the signing public key; anything else is rejected
     authorName?: string; // The author's .bso name, checked for a verified-name exemption
     precheckSessionId?: string; // "precheck-<lowercase uuid v4>" of the comment's completed pre-check
+    wallets?: object; // The comment's author.wallets, only when the marker lists acceptedPasses
     parentCid?: string; // The parent comment, for a reply
+    postCid?: string; // The thread, for a reply
     upload: {
         sha256: string; // SHA-256 of the file's bytes, 64 lowercase hex characters
         byteLength: number; // File size in bytes, at most 50 MiB
@@ -561,7 +571,7 @@ This is a defense local to the hosted service. It is not a protocol-wide identit
 
 - IP intelligence is a best-effort estimate and can misclassify VPNs and residential addresses.
 - IP options are rejection-only by design. There is no country whitelist or other IP-based auto-approval, because it would be easy to game and could be used to flood a community.
-- IP intelligence fields are optional in `/challenge/verify`. `maxIpRisk` and `countryBlacklist` apply only when the response includes `ipRisk` or `ipAddressCountry`; without that field the rule is skipped. Enabled connection policies (`blockTor`, `blockVpn`, `blockProxy`, `blockDatacenter`) are different: missing or incomplete classification fails closed, as described in [Challenge options](#challenge-options).
+- IP intelligence fields are optional in `/challenge/verify`. `maxIpRisk` and `countryBlacklist` apply only when the response includes `ipRisk` or `ipAddressCountry`; without that field the rule is skipped. Enabled connection policies (`blockTor`, `blockVpn`, `blockProxy`, `blockDatacenter`) are different: missing or incomplete classification fails closed, as described in [Challenge options](#challenge-options). None of these rules applies to the holder of an accepted pass.
 - IP-linked signer clusters are probabilistic. Shared households, offices, and carrier networks can group legitimate users, and attackers can rotate IPs. The allowance and the compound-signal escalation reduce false positives but cannot remove them.
 
 ## Development
