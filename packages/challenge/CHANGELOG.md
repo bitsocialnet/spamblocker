@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0 (2027-01-01)
+
+* feat: let communities accept passes (#44) ([5a0712c](https://github.com/bitsocialnet/spamblocker/commit/5a0712c)), closes [#44](https://github.com/bitsocialnet/spamblocker/issues/44)
+
 ## 0.4.0 (2026-12-19)
 
 * test(deps): exercise pkc-js 0.0.194 (#43) ([550e9a1](https://github.com/bitsocialnet/spamblocker/commit/550e9a1)), closes [#43](https://github.com/bitsocialnet/spamblocker/issues/43)
